@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gemelo Digital Ciberfísico de Suelos — Valle de Huaral/Chancay</title>
+
+  <!-- Tipografía Científica Aeroespacial / Instrumentación -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="./styles.css" />
+
+  <!-- Chart.js 4.4.2 UMD vía CDN confiable -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+
+  <!-- Import Map ES Modules para Three.js 0.162.0 sin Bundlers -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/",
+        "OrbitControls": "https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/controls/OrbitControls.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="appShell" class="app-shell">
+    <!-- BARRA SUPERIOR DE TELEMETRÍA CLIMÁTICA Y CONTROL GLOBAL -->
+    <header class="top-bar">
+      <div class="brand-block">
+        <div class="brand-emblem" aria-hidden="true">
+          <span class="emblem-core"></span>
+          <span class="emblem-ring"></span>
+        </div>
+        <div class="brand-titles">
+          <div class="brand-kicker">SISTEMA CIBERFÍSICO DE SUELOS AGRÍCOLAS · TESIS</div>
+          <h1 class="brand-name" id="siteName">Valle Costero Agrícola - Huaral/Chancay</h1>
+          <div class="brand-coords">
+            <span class="mono" id="siteCoords">-11.503806°, -77.300275°</span>
+            <span class="sep">·</span>
+            <span class="mono">Parcela 200×200 m (64×64 WebGL2)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Telemetría Climática de Sitio -->
+      <div class="site-metrics" role="region" aria-label="Telemetría Climática del Sitio">
+        <div class="metric-pill">
+          <span class="metric-label">TEMP. AMBIENTE</span>
+          <span class="metric-value mono" id="siteAmbientTemp">--.- °C</span>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">IRRADIANCIA SOLAR</span>
+          <span class="metric-value mono" id="siteSolarIrradiance">--- W/m²</span>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">EVAPOTRANSPIRACIÓN ET₀</span>
+          <span class="metric-value mono" id="siteEt0">-.-- mm/h</span>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">CICLO / Δt</span>
+          <span class="metric-value mono" id="cycleCounter">#0 · 3.0s</span>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">UTC SYNC</span>
+          <span class="metric-value mono" id="lastTimestamp">--:--:--</span>
+        </div>
+      </div>
+
+      <!-- Estado de Enlace, Demo Local y Piloto Automático Global -->
+      <div class="global-actions">
+        <div id="wsStatusBadge" class="ws-badge ws-connecting" title="ws://127.0.0.1:8080/ws">
+          <span class="ws-dot"></span>
+          <span id="wsStatusText">CONECTANDO WS</span>
+        </div>
+
+        <button
+          type="button"
+          id="btnDemoMode"
+          class="btn-demo"
+          title="Simula telemetría local si el backend aún no está encendido. Se desactiva automáticamente al recibir datos reales por WebSocket."
+        >
+          <span class="demo-dot"></span>
+          <span id="btnDemoText">Modo Demo Local</span>
+        </button>
+
+        <div class="autopilot-global-box">
+          <div class="autopilot-meta">
+            <span class="autopilot-title">PILOTO AUTOMÁTICO RL</span>
+            <span class="autopilot-sub mono" id="globalAutopilotStateText">ACTIVO</span>
+          </div>
+          <label class="toggle-switch" title="Activar/Desactivar Piloto Automático RL Global">
+            <input type="checkbox" id="toggleGlobalAutopilot" checked />
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+      </div>
+    </header>
+
+    <!-- ÁREA PRINCIPAL: ESCENA 3D WEBGL 2 + PANEL LATERAL CIENTÍFICO -->
+    <main class="workspace-grid">
+      <!-- PANEL IZQUIERDO / CENTRAL: VIEWPORT 3D -->
+      <section class="viewport-panel" aria-label="Mapa Topográfico 3D del Suelo">
+        <!-- Barra Superior Flotante: Selección de Capa Espacial IDW -->
+        <div class="layer-toolbar" role="tablist" aria-label="Capas de Interpolación Espacial 3D">
+          <span class="toolbar-caption">CAPA IDW 3D:</span>
+          <button type="button" class="layer-btn active" data-layer="moisture_pct">
+            Humedad (%)
+          </button>
+          <button type="button" class="layer-btn" data-layer="ec_ds_m">
+            Conductividad EC (dS/m)
+          </button>
+          <button type="button" class="layer-btn" data-layer="ph">
+            pH
+          </button>
+          <button type="button" class="layer-btn" data-layer="npk_index">
+            Nutrientes NPK (mg/kg)
+          </button>
+          <button type="button" class="layer-btn" data-layer="temperature_c">
+            Temperatura (°C)
+          </button>
+          <button type="button" class="layer-btn" data-layer="stress_index">
+            Índice de Estrés
+          </button>
+        </div>
+
+        <!-- Selector Rápido de Nodos y Cámara -->
+        <div class="node-quickbar">
+          <div class="quickbar-group" id="nodeQuickButtons">
+            <button type="button" class="node-chip active" data-node="N1">N1</button>
+            <button type="button" class="node-chip" data-node="N2">N2</button>
+            <button type="button" class="node-chip" data-node="N3">N3</button>
+            <button type="button" class="node-chip" data-node="N4">N4</button>
+            <button type="button" class="node-chip" data-node="N5">N5</button>
+          </div>
+          <div class="quickbar-group">
+            <button type="button" id="btnToggleWireframe" class="tool-mini-btn active" title="Mostrar/Ocultar malla científica 64×64">
+              Malla 64×64
+            </button>
+            <button type="button" id="btnResetCamera" class="tool-mini-btn" title="Restablecer cámara orbital">
+              Vista Orbital
+            </button>
+          </div>
+        </div>
+
+        <!-- Lienzo WebGL 2 -->
+        <canvas id="terrainCanvas"></canvas>
+
+        <!-- Etiquetas 2D Proyectadas sobre los 5 Nodos 3D -->
+        <div id="nodeLabelsOverlay" class="node-labels-overlay" aria-hidden="true"></div>
+
+        <!-- Tooltip Flotante de Raycaster (Hover 3D) -->
+        <div id="raycastTooltip" class="raycast-tooltip hidden" role="tooltip">
+          <div class="tt-header">
+            <span class="tt-id mono" id="ttNodeId">N1</span>
+            <span class="tt-status" id="ttSeverityBadge">NORMAL</span>
+          </div>
+          <div class="tt-name" id="ttNodeName">Nodo Norte</div>
+          <div class="tt-row">
+            <span id="ttLayerLabel">Humedad (Kalman):</span>
+            <strong class="mono" id="ttLayerValue">--</strong>
+          </div>
+          <div class="tt-row">
+            <span>EC / Estrés:</span>
+            <span class="mono" id="ttSecondaryValue">--</span>
+          </div>
+          <div class="tt-row">
+            <span>Acción Aplicada:</span>
+            <span class="mono tt-action" id="ttActionLabel">Mantener</span>
+          </div>
+        </div>
+
+        <!-- Leyenda Científica Continua Dinámica + Telemetría GPU -->
+        <div class="legend-dock">
+          <div class="legend-card">
+            <div class="legend-header">
+              <span class="legend-title" id="legendTitle">Humedad Volumétrica del Suelo</span>
+              <span class="legend-unit mono" id="legendUnit">% vol (Kalman IDW)</span>
+            </div>
+            <div class="legend-gradient" id="legendGradientBar"></div>
+            <div class="legend-ticks mono" id="legendTicks">
+              <span>8.0</span>
+              <span>16.5</span>
+              <span>25.0</span>
+              <span>33.5</span>
+              <span>42.0</span>
+            </div>
+            <div class="legend-formula" id="legendFormula">
+              Interpolación espacial IDW (p=2.2) sobre 4,225 vértices · Relieve Huaral N→S
+            </div>
+          </div>
+
+          <div class="gpu-telemetry-card mono">
+            <div>RENDER: <strong id="webglVersionLabel">WebGL 2.0</strong></div>
+            <div>MALLA: <strong>64×64 (8,192 tris)</strong></div>
+            <div>FPS: <strong id="fpsCounter">60</strong></div>
+          </div>
+        </div>
+
+        <!-- Notificación Toast de Comandos en Lazo Cerrado -->
+        <div id="commandToast" class="command-toast hidden" role="status" aria-live="polite"></div>
+      </section>
+
+      <!-- PANEL LATERAL DERECHO: INSPECTOR DEL NODO SELECCIONADO -->
+      <aside class="inspector-panel" aria-label="Diagnóstico y Control del Nodo Seleccionado">
+        <!-- 1. Encabezado Geoespacial del Nodo -->
+        <section class="panel-card node-header-card">
+          <div class="node-header-top">
+            <div>
+              <div class="node-badge-row">
+                <span class="node-id-badge mono" id="selNodeId">N1</span>
+                <span class="node-zone-tag" id="selNodeZone">Franco-arenoso bien drenado</span>
+              </div>
+              <h2 class="node-title" id="selNodeName">Nodo Norte - Cabecera de Riego</h2>
+            </div>
+            <div class="node-stress-gauge">
+              <span class="gauge-label">ESTRÉS</span>
+              <span class="gauge-val mono" id="selStressValue">0.00</span>
+            </div>
+          </div>
+          <div class="node-geo-strip mono">
+            <span title="Coordenadas WGS84">LAT/LON: <strong id="selNodeLatLon">-11.503150, -77.300650</strong></span>
+            <span title="Elevación sobre el nivel del mar">ALT: <strong id="selNodeElev">145.4 m s.n.m.</strong></span>
+            <span title="Coordenadas normalizadas en malla 3D">XZ: <strong id="selNodeXZ">(-0.42, -0.65)</strong></span>
+          </div>
+        </section>
+
+        <!-- 2. Diagnóstico de Anomalías IA (IsolationForest + Innovación Kalman) -->
+        <section class="panel-card anomaly-card" id="anomalyCard">
+          <div class="section-header">
+            <h3 class="section-title">DIAGNÓSTICO DE ANOMALÍAS IA</h3>
+            <span id="anomalyTypeBadge" class="anomaly-badge badge-normal">Sin Anomalía</span>
+          </div>
+          <p class="anomaly-desc" id="anomalyDescription">
+            Esperando flujo de telemetría del motor físico-químico...
+          </p>
+          <div class="anomaly-metrics-row mono">
+            <div class="mini-stat">
+              <span class="mini-label">SEVERIDAD</span>
+              <strong id="anomalySeverityText">NORMAL</strong>
+            </div>
+            <div class="mini-stat">
+              <span class="mini-label">IF SCORE</span>
+              <strong id="anomalyScoreText">0.00</strong>
+            </div>
+            <div class="mini-stat">
+              <span class="mini-label">Z-SCORE MÁX</span>
+              <strong id="anomalyZScoreText">0.00σ</strong>
+            </div>
+            <div class="mini-stat">
+              <span class="mini-label">VARIABLES</span>
+              <strong id="anomalyTriggeredVars">Ninguna</strong>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Tabla Comparativa: Lectura Cruda (Con Ruido) vs. Filtro de Kalman -->
+        <section class="panel-card kalman-table-card">
+          <div class="section-header">
+            <h3 class="section-title">FILTRADO ESTOCÁSTICO DE KALMAN 1D</h3>
+            <span class="section-sub mono">Crudo vs. Estimado (Δ Ruido)</span>
+          </div>
+          <div class="table-wrap">
+            <table class="telemetry-table">
+              <thead>
+                <tr>
+                  <th>Variable</th>
+                  <th>Crudo (Ruido)</th>
+                  <th>Kalman (Est.)</th>
+                  <th>Δ Innovación</th>
+                </tr>
+              </thead>
+              <tbody id="kalmanComparisonBody" class="mono">
+                <!-- Renderizado dinámicamente para las 8 variables exactas -->
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 4. Agente RL (Q-Learning Tabular en CPU) + Proyección +30 min -->
+        <section class="panel-card rl-card">
+          <div class="section-header">
+            <h3 class="section-title">AGENTE RL (Q-LEARNING CPU) &amp; PROYECCIÓN +30M</h3>
+            <span class="source-pill mono" id="rlControlSourceBadge">autopilot_rl</span>
+          </div>
+
+          <div class="rl-summary-grid">
+            <div class="rl-box">
+              <span class="rl-box-label">ACCIÓN RECOMENDADA IA</span>
+              <strong class="rl-box-value" id="rlRecommendedLabel">0 · Mantener</strong>
+            </div>
+            <div class="rl-box rl-box-applied">
+              <span class="rl-box-label">ACCIÓN APLICADA VÁLVULA</span>
+              <strong class="rl-box-value" id="rlAppliedLabel">0 · Mantener</strong>
+            </div>
+            <div class="rl-box">
+              <span class="rl-box-label">ESTADO DISCRETO MDP</span>
+              <strong class="rl-box-value mono" id="rlStateKey">---</strong>
+            </div>
+            <div class="rl-box">
+              <span class="rl-box-label">CONFIANZA POLÍTICA</span>
+              <strong class="rl-box-value mono" id="rlConfidence">0.0%</strong>
+            </div>
+          </div>
+
+          <!-- Barras de Valores Q(s, a) + Canvas Chart.js compacto -->
+          <div class="q-values-block">
+            <div class="q-header-row">
+              <span class="sub-label">VALORES Q(s, a) PARA ACCIONES [0, 1, 2]</span>
+            </div>
+            <div class="q-bars-list" id="qBarsContainer">
+              <div class="q-bar-item" data-action="0">
+                <div class="q-bar-meta">
+                  <span>0: Mantener</span>
+                  <strong class="mono" id="qVal0">0.00</strong>
+                </div>
+                <div class="q-bar-track"><div class="q-bar-fill" id="qFill0"></div></div>
+              </div>
+              <div class="q-bar-item" data-action="1">
+                <div class="q-bar-meta">
+                  <span>1: Riego Ligero</span>
+                  <strong class="mono" id="qVal1">0.00</strong>
+                </div>
+                <div class="q-bar-track"><div class="q-bar-fill" id="qFill1"></div></div>
+              </div>
+              <div class="q-bar-item" data-action="2">
+                <div class="q-bar-meta">
+                  <span>2: Lavado Salino</span>
+                  <strong class="mono" id="qVal2">0.00</strong>
+                </div>
+                <div class="q-bar-track"><div class="q-bar-fill" id="qFill2"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Proyección Física a +30 Minutos -->
+          <div class="forecast-block">
+            <div class="q-header-row">
+              <span class="sub-label">PROYECCIÓN HORIZONTE +30 MIN (KALMAN → +30M)</span>
+            </div>
+            <div class="forecast-grid mono" id="forecastGrid">
+              <div class="fc-cell">
+                <span class="fc-name">Humedad</span>
+                <span class="fc-vals" id="fcMoisture">-- → --%</span>
+              </div>
+              <div class="fc-cell">
+                <span class="fc-name">EC Salina</span>
+                <span class="fc-vals" id="fcEc">-- → -- dS/m</span>
+              </div>
+              <div class="fc-cell">
+                <span class="fc-name">Temp. Suelo</span>
+                <span class="fc-vals" id="fcTemp">-- → -- °C</span>
+              </div>
+              <div class="fc-cell">
+                <span class="fc-name">pH</span>
+                <span class="fc-vals" id="fcPh">-- → --</span>
+              </div>
+              <div class="fc-cell">
+                <span class="fc-name">Salinidad</span>
+                <span class="fc-vals" id="fcSalinity">-- → -- ppt</span>
+              </div>
+              <div class="fc-cell">
+                <span class="fc-name">Índice Estrés</span>
+                <span class="fc-vals" id="fcStress">-- → --</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. Controles Ciberfísicos en Lazo Cerrado (POST /api/control) -->
+        <section class="panel-card controls-card">
+          <div class="section-header">
+            <h3 class="section-title">CONTROL EN BUCLE CERRADO</h3>
+            <div class="node-autopilot-inline">
+              <span>Autopiloto Nodo</span>
+              <label class="toggle-switch toggle-sm" title="Piloto Automático RL del Nodo Seleccionado">
+                <input type="checkbox" id="toggleNodeAutopilot" checked />
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="sub-label">ACTUACIÓN MANUAL DE VÁLVULA DE RIEGO:</span>
+            <div class="irrigation-btn-grid">
+              <button type="button" class="ctrl-btn ctrl-hold" id="btnIrrig0" data-action="0">
+                <span class="ctrl-code mono">0</span>
+                <span class="ctrl-text">Mantener</span>
+              </button>
+              <button type="button" class="ctrl-btn ctrl-light" id="btnIrrig1" data-action="1">
+                <span class="ctrl-code mono">1</span>
+                <span class="ctrl-text">Riego Ligero</span>
+              </button>
+              <button type="button" class="ctrl-btn ctrl-leach" id="btnIrrig2" data-action="2">
+                <span class="ctrl-code mono">2</span>
+                <span class="ctrl-text">Lavado Salino Profundo</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="sub-label">VALIDACIÓN EXPERIMENTAL DE TESIS (INYECCIÓN DE PERTURBACIÓN):</span>
+            <div class="fault-btn-grid">
+              <button type="button" class="fault-btn fault-spike" id="btnFaultSpike" data-fault="sensor_spike">
+                Pico de Sensor (Falla HW)
+              </button>
+              <button type="button" class="fault-btn fault-salinity" id="btnFaultSalinity" data-fault="salinity_shock">
+                Choque Salino
+              </button>
+              <button type="button" class="fault-btn fault-clear" id="btnFaultClear" data-fault="clear">
+                Limpiar
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. Gráficos Científicos en Tiempo Real (Chart.js) -->
+        <section class="panel-card charts-card">
+          <div class="section-header">
+            <h3 class="section-title">ATENUACIÓN DE RUIDO: CRUDO VS. KALMAN</h3>
+            <select id="chartVariableSelect" class="chart-select mono" aria-label="Variable del gráfico Kalman">
+              <option value="moisture_pct">Humedad (%)</option>
+              <option value="ec_ds_m">Conductividad EC (dS/m)</option>
+              <option value="temperature_c">Temperatura (°C)</option>
+              <option value="ph">pH</option>
+              <option value="salinity_ppt">Salinidad (ppt)</option>
+              <option value="nitrogen_mg_kg">Nitrógeno N (mg/kg)</option>
+              <option value="phosphorus_mg_kg">Fósforo P (mg/kg)</option>
+              <option value="potassium_mg_kg">Potasio K (mg/kg)</option>
+            </select>
+          </div>
+          <div class="chart-box">
+            <canvas id="kalmanChart"></canvas>
+          </div>
+
+          <div class="section-header chart-second-header">
+            <h3 class="section-title">ACOPLAMIENTO FÍSICO: HUMEDAD (%) VS. EC (dS/m)</h3>
+            <span class="section-sub mono">Lixiviación / Doble Eje Y</span>
+          </div>
+          <div class="chart-box">
+            <canvas id="coupledChart"></canvas>
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Aplicación Principal ES Modules -->
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+# Rust build artifacts
+backend/target/
+
+# Python virtual environments & bytecode
+data-engine/.venv/
+data-engine/venv/
+ai-service/.venv/
+ai-service/venv/
+**/__pycache__/
+*.py[cod]
+
+# OS / IDE metadata
+.DS_Store
+Thumbs.db
+.vscode/

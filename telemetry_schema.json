@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AgriculturalSoilDigitalTwinContracts",
+  "version": "1.1.0",
+  "architecture": "microservices",
+  "services": {
+    "ai_service": {
+      "owner_of": [
+        "isolation_forest_model",
+        "adaptive_zscore_rolling_windows",
+        "tabular_q_learning_policy"
+      ],
+      "env_config": {
+        "AI_SERVICE_HOST": "127.0.0.1",
+        "AI_SERVICE_PORT": 8090,
+        "AI_WINDOW_SIZE": 24,
+        "AI_RL_EPISODES": 2500,
+        "AI_RANDOM_SEED": 42
+      }
+    },
+    "data_engine": {
+      "owner_of": [
+        "cycle_clock",
+        "soil_physics_5_nodes",
+        "kalman_filter_bank_40",
+        "valve_actuation_and_manual_override_arbitration",
+        "forecast_30m"
+      ],
+      "env_config": {
+        "AI_SERVICE_URL": "http://127.0.0.1:8090",
+        "AI_SERVICE_TIMEOUT_SEC": 0.75,
+        "BACKEND_URL": "http://127.0.0.1:8080"
+      }
+    },
+    "backend": {
+      "owner_of": [
+        "public_telemetry_snapshot",
+        "authoritative_autopilot_flags",
+        "atomic_pending_commands_queue",
+        "websocket_broadcast_bus"
+      ]
+    },
+    "frontend": {
+      "owner_of": [
+        "webgl2_terrain_idw_buffers",
+        "chartjs_30_cycle_history",
+        "local_demo_simulator"
+      ]
+    }
+  },
+  "endpoints": {
+    "internal_ai_evaluate_batch_post": "http://127.0.0.1:8090/internal/v1/evaluate-batch",
+    "internal_ai_health_get": "http://127.0.0.1:8090/health",
+    "telemetry_post": "http://127.0.0.1:8080/api/telemetry",
+    "control_post": "http://127.0.0.1:8080/api/control",
+    "control_get": "http://127.0.0.1:8080/api/control",
+    "state_get": "http://127.0.0.1:8080/api/state",
+    "backend_health_get": "http://127.0.0.1:8080/health",
+    "websocket": "ws://127.0.0.1:8080/ws",
+    "frontend_http": "http://127.0.0.1:5500"
+  },
+  "actions": {
+    "0": "Mantener",
+    "1": "Riego ligero",
+    "2": "Riego profundo de lavado salino"
+  },
+  "control_sources": [
+    "autopilot_rl",
+    "manual_override",
+    "manual_hold",
+    "ai_unavailable_hold"
+  ],
+  "anomaly_types": ["none", "hardware_fault", "soil_stress"],
+  "required_sensor_fields": [
+    "temperature_c",
+    "moisture_pct",
+    "ec_ds_m",
+    "ph",
+    "salinity_ppt",
+    "nitrogen_mg_kg",
+    "phosphorus_mg_kg",
+    "potassium_mg_kg"
+  ],
+  "internal_ai_contract": {
+    "request_required_fields": ["schema_version", "cycle_id", "timestamp_utc", "nodes"],
+    "request_node_required_fields": ["node_id", "raw", "kalman", "innovations_z"],
+    "response_required_fields": [
+      "schema_version",
+      "service",
+      "cycle_id",
+      "evaluated_at_utc",
+      "inference_time_ms",
+      "decisions"
+    ],
+    "response_decision_required_fields": ["node_id", "anomaly", "rl_recommendation"]
+  }
+}
